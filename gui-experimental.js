@@ -5,6 +5,8 @@
 // Один CommonJS-файл без сборки: JSX не используется, только DOM + CSS + SVG.
 const { Plugin, Style, Theme, Command } = require("@opencode/plugin/gui")
 
+const BANK_HEIGHT = 58
+
 const CSS = `
 /* ---------- снег и гирлянда ---------- */
 /* Ни одного filter/blur на повторяющихся элементах: они пересчитываются каждый
@@ -40,27 +42,29 @@ html[data-color-scheme="light"] .ny-flake--six{background:none}
   .ny-flake{display:none}}
 
 /* ---------- снежная рама вокруг поля ввода ---------- */
-.ny-frame{position:fixed;pointer-events:none;z-index:32;--ny-snow-back:#b8c8d9;--ny-snow-soft:#ffffff}
+.ny-frame{position:fixed;pointer-events:none;z-index:32;--ny-snow-back:#b8c8d9;--ny-snow-soft:#ffffff;
+  --ny-bank-left:0px;--ny-bank-right:0px}
 html[data-color-scheme="light"] .ny-frame{--ny-snow-back:#aecbe4;--ny-snow-soft:#f2f9ff}
 .ny-frame > *{position:absolute;pointer-events:none}
-.ny-frame .ny-band-clip{left:-2px;width:calc(100% + 4px);height:46px;overflow:hidden;
-  border-bottom-left-radius:var(--ny-radius,16px);border-bottom-right-radius:var(--ny-radius,16px)}
+.ny-frame .ny-band-clip,.ny-frame .ny-shade{left:var(--ny-bank-left);right:var(--ny-bank-right)}
+.ny-frame .ny-band-clip{height:${BANK_HEIGHT}px;overflow:hidden;
+  z-index:2;border-bottom-left-radius:var(--ny-radius,16px);border-bottom-right-radius:var(--ny-radius,16px)}
 .ny-frame .ny-band{position:absolute;inset:0;display:block;width:100%;height:100%;overflow:visible}
 /* Объём: дальний гребень, тело с градиентом и блик по кромке.
    Всё на заливках — без фильтров. */
-.ny-frame .ny-band-back{transform:translateY(-5px)}
 .ny-frame .ny-band-back path{fill:var(--ny-snow-back)}
 .ny-frame .ny-band-face path{fill:url(#ny-snow-face)}
 html[data-color-scheme="light"] .ny-frame .ny-band-face path{fill:url(#ny-snow-face-light)}
 .ny-frame .ny-band-glint path{fill:none;stroke:var(--ny-snow-soft);stroke-width:2;stroke-linecap:round;
   stroke-linejoin:round;opacity:.9;vector-effect:non-scaling-stroke}
 /* Тень от сугроба на капсуле: статичный градиент, ничего не пересчитывает. */
-.ny-frame .ny-shade{top:0;left:0;right:0;height:8px;
+.ny-frame .ny-shade{top:0;height:8px;
+  mask-image:linear-gradient(to right,transparent,#000 14%,#000 76%,transparent);
   background:linear-gradient(to bottom,rgba(4,12,9,.32),rgba(4,12,9,0))}
 html[data-color-scheme="light"] .ny-frame .ny-shade{
   background:linear-gradient(to bottom,rgba(30,62,92,.22),rgba(30,62,92,0))}
-.ny-frame .ny-band-clip-top{top:-46px}
-.ny-frame .ny-orn{width:28px;height:28px;display:block;transform:translateX(-50%)}
+.ny-frame .ny-band-clip-top{top:-${BANK_HEIGHT}px}
+.ny-frame .ny-orn{width:28px;height:28px;display:block;z-index:1;transform:translateX(-50%)}
 .ny-frame .ny-orn svg{width:100%;height:100%;display:block;overflow:visible}
 .ny-frame .ny-orn-big{width:38px;height:38px}
 .ny-frame .ny-orn-sm{width:18px;height:18px;opacity:.92}
@@ -193,9 +197,17 @@ const SNOWFLAKE_SMALL = `<svg viewBox="0 0 24 24" aria-hidden="true">
 // Точки гребня в координатах viewBox. Гребень — сумма двух синусоид, а не случайные
 // точки: так сугроб остаётся плавным холмом без провалов и рваных краёв.
 // Точки нужны наружу, чтобы фигурки садились ровно на снег, а не висели над ним.
-function crestPoints(width, height, random) {
-  const steps = 90
+function smoothstep(t) {
+  return t * t * (3 - 2 * t)
+}
+
+function crestPoints(width, height, random, rise = 0) {
+  const steps = 100
   const base = height * 0.52
+  const leftShoulder = 0.14
+  const waveTransition = 0.1
+  const rightShoulder = 0.64
+  const taperStart = 0.76
   const waves = [
     { amp: height * 0.16, freq: 0.9 + random() * 1.1, phase: random() * Math.PI * 2 },
     { amp: height * 0.06, freq: 2.4 + random() * 1.6, phase: random() * Math.PI * 2 },
@@ -203,12 +215,30 @@ function crestPoints(width, height, random) {
   const points = []
   for (let index = 0; index <= steps; index++) {
     const u = index / steps
+    // Волна плавно начинается после левого склона и затихает перед правым пиком.
+    const enter = Math.min(1, Math.max(0, (u - leftShoulder) / waveTransition))
+    const settle = Math.min(1, Math.max(0, 1 + (u - rightShoulder) / waveTransition))
+    const waveAt = Math.min(rightShoulder, Math.max(leftShoulder, u))
+      + waveTransition / 2 * ((1 - enter) ** 2 - settle ** 2)
     let y = base
-    for (const wave of waves) y += Math.sin(u * Math.PI * 2 * wave.freq + wave.phase) * wave.amp
+    for (const wave of waves) y += Math.sin(waveAt * Math.PI * 2 * wave.freq + wave.phase) * wave.amp
     y = Math.min(height * 0.8, Math.max(height * 0.28, y))
-    // К краям сугроб сходит на нет: иначе у капсулы остаются косые «носы».
-    const edge = Math.min(1, Math.min(u, 1 - u) / 0.03)
-    points.push({ x: width * u, y: height + (y - height) * edge })
+    const middle = smoothstep(Math.max(0, 1 - Math.abs(u - 0.44) / 0.26))
+    y += middle * (14 + (base - y) * 0.3)
+    const left = smoothstep(Math.min(1, u / leftShoulder))
+    const leftDip = 12 * smoothstep(Math.max(0, 1 - Math.abs(u - leftShoulder) / waveTransition))
+    const rightDip = 10 * smoothstep(settle)
+    const peak = smoothstep(Math.min(1, Math.max(0, (u - rightShoulder) / (taperStart - rightShoulder)))) * 2
+    const right = smoothstep(Math.min(1, (1 - u) / (1 - taperStart)))
+    // Поднимаем весь слой, включая склоны, и сводим прибавку к нулю у краёв.
+    const lift = 8 * smoothstep(Math.min(1, Math.min(u, 1 - u) / 0.08))
+    const profile = height - y + peak - leftDip - rightDip
+    const level = height * 0.4
+    const smoothed = level + (profile - level) * 0.45
+    const distanceFromSlope = Math.min(u - leftShoulder, taperStart - u)
+    const lowering = 6 * smoothstep(Math.min(1, Math.max(0, distanceFromSlope / 0.06)))
+    const heightReduction = 8 * smoothstep(Math.min(1, Math.min(u, 1 - u) / 0.08))
+    points.push({ x: width * u, y: height - (smoothed + rise) * left * right - lift + lowering + heightReduction })
   }
   return points
 }
@@ -280,7 +310,7 @@ function ornamentNode(item, side) {
     "ny-orn " +
     (side === "top" ? "ny-orn-top" : "ny-orn-bottom") +
     (item.big ? " ny-orn-big" : item.small ? " ny-orn-sm" : "")
-  node.style.left = (item.at * 100).toFixed(2) + "%"
+  node.style.left = `calc(var(--ny-bank-left) + (100% - var(--ny-bank-left) - var(--ny-bank-right)) * ${item.at})`
   node.innerHTML = shapes[item.kind] || SNOWFLAKE
   return node
 }
@@ -363,7 +393,7 @@ function buildFrame() {
     const svg = document.createElementNS(SVG, "svg")
     svg.setAttribute("class", "ny-band " + className)
     svg.setAttribute("preserveAspectRatio", "none")
-    svg.setAttribute("viewBox", "0 0 400 46")
+    svg.setAttribute("viewBox", `0 0 400 ${BANK_HEIGHT}`)
     const path = document.createElementNS(SVG, "path")
     svg.append(path)
     clip.append(svg)
@@ -398,18 +428,19 @@ function buildFrame() {
 
   const draw = (width) => {
     const variant = Math.max(1, Math.round(width) || 7)
-    const points = crestPoints(400, 46, seed(variant))
-    face.setAttribute("d", bankPath(400, 46, points))
+    const points = crestPoints(400, BANK_HEIGHT, seed(variant))
+    face.setAttribute("d", bankPath(400, BANK_HEIGHT, points))
     glint.setAttribute("d", `M${crestPath(points)}`)
     // Дальний гребень закрываем вниз: передний закроет его там, где выше, и
     // останется видна только выступающая часть второго плана.
-    const farPoints = crestPoints(400, 38, seed(variant + 13))
-    back.setAttribute("d", `M${crestPath(farPoints)}L400,46L0,46Z`)
+    const farPoints = crestPoints(400, BANK_HEIGHT, seed(variant + 13), 9)
+    back.setAttribute("d", bankPath(400, BANK_HEIGHT, farPoints))
 
     // Фигурки ставим на гребень: низ фигурки = уровень снега под ней.
     for (const ornament of ornaments) {
-      const crest = crestAt(points, ornament.at * 400)
-      ornament.node.style.bottom = `calc(100% + ${(46 - crest).toFixed(1)}px)`
+      const x = ornament.at * 400
+      const crest = Math.min(crestAt(points, x), crestAt(farPoints, x))
+      ornament.node.style.bottom = `calc(100% + ${(BANK_HEIGHT - crest - 4).toFixed(1)}px)`
     }
   }
 
