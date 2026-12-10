@@ -1,0 +1,18 @@
+{
+  "name": "opencode-newyear",
+  "version": "1.0.0",
+  "description": "Новогоднее оформление для OpenCode Desktop: тема «Пихта · Новый год», снегопад, гирлянда и объёмный сугроб вокруг поля ввода",
+  "exports": {
+    "./gui-experimental": "./gui-experimental.js"
+  },
+  "files": [
+    "gui-experimental.js"
+  ],
+  "keywords": [
+    "opencode",
+    "opencode-plugin",
+    "new-year",
+    "theme"
+  ],
+  "license": "MIT"
+}
