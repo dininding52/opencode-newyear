@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Новогоднее оформление — превью</title>
+<style>
+  html, body { margin: 0; height: 100%; font-family: system-ui, sans-serif }
+  body { background: #0b1712; color: #e8f6ec }
+  /* Как в OpenCode: оболочка с isolation:isolate, меню живёт внутри неё. */
+  #shell { position: relative; isolation: isolate; display: flex; flex-direction: column; min-height: 100vh }
+  #chat { flex: 1; padding: 28px 140px; font-size: 13px; line-height: 1.8; opacity: .78 }
+  #chat p { margin: 0 0 12px }
+  #dock { display: flex; justify-content: center; padding: 0 140px 30px }
+  #capsule { position: relative; width: 100%; max-width: 900px; border-radius: 22px;
+    background: #12241c; border: 1px solid #24392f; padding: 12px 14px }
+  #editor { min-height: 46px; outline: none; font-size: 13px }
+  #fake-menu { position: fixed; z-index: 60; left: 46%; top: 44%; width: 250px;
+    background: #16281f; border: 1px solid #2c4437; border-radius: 10px; padding: 8px;
+    box-shadow: 0 18px 40px rgba(0,0,0,.6); font-size: 13px }
+  #fake-menu div { padding: 5px 7px; border-radius: 6px }
+  #fake-menu div:hover { background: #1d3529 }
+</style>
+</head>
+<body>
+<div id="shell">
+  <div id="chat">
+    <p>Превью без OpenCode: плагин запускается как есть, с заглушкой вместо <code>@opencode/plugin/gui</code>.</p>
+    <p>Сугроб и снег должны быть поверх сообщений, но под открытым меню — оно на z-index 60.</p>
+    <p>Фигурки стоят на гребне сугроба, а не висят над ним.</p>
+  </div>
+  <div id="fake-menu"><div>Открыть</div><div>Переименовать</div><div>Удалить</div></div>
+  <div id="dock"><div id="capsule"><div id="editor" contenteditable="true">Напиши сообщение...</div></div></div>
+</div>
+<script>
+  window.module = { exports: {} }
+  window.require = (id) => {
+    if (id !== "@opencode/plugin/gui") throw new Error("unknown module " + id)
+    return { Plugin: { define: (o) => o }, Style: "style", Theme: "theme", Command: "cmd" }
+  }
+</script>
+<script src="../gui-experimental.js"></script>
+<script>
+  const css = []
+  window.module.exports.setup({ add: (kind, value) => { if (kind === "style") css.push(value) } })
+  const style = document.createElement("style")
+  style.textContent = css.join("\n")
+  document.head.appendChild(style)
+</script>
+</body>
+</html>
